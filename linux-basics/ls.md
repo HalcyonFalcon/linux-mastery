@@ -669,37 +669,248 @@ Understanding permissions is essential for identifying overly permissive files, 
 
 ## Command Combinations
 
-### Display the first ten lines of a listing
+Linux commands can be combined to filter, organize, and analyze output more efficiently.
+
+### Understanding pipes and supporting commands
+
+| Component | Meaning |
+|---|---|
+| `\|` | Pipe — passes the standard output of one command to the standard input of the next |
+| `head` | Displays the beginning of its input |
+| `-n 10` | Selects the first ten lines when used with `head` |
+| `-1` | Displays one entry per line (number one, not lowercase L) |
+| `-A` | Includes hidden entries except `.` and `..` |
+| `wc` | Utility for counting lines, words, and bytes |
+| `wc -l` | Counts newline characters |
+
+Standard output (stdout) is the normal output produced by a command.
+
+Standard input (stdin) is the input received by a command.
+
+A pipe connects the standard output of one command to the standard input of another.
+
+---
+
+### Combination 1 — Limit directory listing output
+
+Useful when a directory contains many files and displaying everything would make inspection difficult.
+
+**Command**
 
 ```bash
 ls -lah | head -n 10
 ```
 
-### Inspect recently modified log entries
+**Command Breakdown**
+
+| Component | Purpose |
+|---|---|
+| `ls` | List directory contents |
+| `-l` | Display detailed metadata |
+| `-a` | Include hidden entries |
+| `-h` | Display human-readable sizes |
+| `\|` | Pass the listing to the next command |
+| `head -n 10` | Display the first ten output lines |
+
+**Example Output (excerpt)**
+
+```text
+total 48K
+drwxr-xr-x  5 user user 4.0K Dec 22 10:00 .
+drwxr-xr-x 12 user user 4.0K Dec 22 09:00 ..
+-rw-------  1 user user  220 Dec 21 08:30 .bashrc
+-rw-r--r--  1 user user 1.2K Dec 22 10:00 notes.txt
+```
+
+**Output Breakdown**
+
+- `total 48K` reports allocated block usage for the original listing.
+- `.` and `..` appear because the `-a` option includes them.
+- `.bashrc` is a hidden file with owner-only read and write permissions.
+- `notes.txt` has mode `644`, allowing the owner to read and write while group members and others can read.
+
+See [Understanding File Permissions](#understanding-file-permissions) for a detailed permission breakdown.
+
+> [!IMPORTANT]
+> `head -n 10` selects ten output lines, not necessarily ten files. The `total` line and directory entries such as `.` and `..` also count.
+
+---
+
+### Combination 2 — Inspect recently modified log entries
+
+Useful for prioritizing log files during troubleshooting and authorized security investigations.
+
+**Command**
 
 ```bash
 ls -lt /var/log | head -n 10
 ```
 
-### Count visible and hidden directory entries
+**Command Breakdown**
+
+| Component | Purpose |
+|---|---|
+| `ls -l` | Display detailed file metadata |
+| `-t` | Sort by modification time, newest first |
+| `/var/log` | Common Linux system log directory |
+| `\|` | Pass the sorted listing to `head` |
+| `head -n 10` | Display the first ten output lines |
+
+**Example Output (excerpt)**
+
+```text
+total 36
+-rw-r----- 1 syslog adm  20480 Dec 22 14:30 auth.log
+-rw-r----- 1 syslog adm  10240 Dec 22 12:15 syslog
+-rw-r--r-- 1 root   root  4096 Dec 20 08:00 dpkg.log
+```
+
+**Output Breakdown**
+
+| File | Last modified | Interpretation |
+|---|---|---|
+| `auth.log` | Dec 22, 14:30 | Most recently modified among these files |
+| `syslog` | Dec 22, 12:15 | Modified earlier |
+| `dpkg.log` | Dec 20, 08:00 | Least recently modified among these files |
+
+- `auth.log` commonly records authentication-related events.
+- `syslog` commonly records general system and service events.
+- `dpkg.log` records package management events on Debian-based systems.
+
+The command displays recently modified filesystem entries. It does not read or analyze the actual log messages.
+
+> [!NOTE]
+> A recent modification timestamp does not prove suspicious activity. Log locations and filenames vary between Linux distributions.
+
+---
+
+### Combination 3 — Count directory entries
+
+Estimate the number of visible and hidden entries in the current directory.
+
+**Command**
 
 ```bash
 ls -1A | wc -l
 ```
 
-This is a quick estimate for ordinary filenames, not a reliable counting method for filenames containing newlines.
+**Command Breakdown**
 
-### Understand a command pipeline
+| Component | Purpose |
+|---|---|
+| `ls` | List directory contents |
+| `-1` | Display one entry per line |
+| `-A` | Include hidden entries except `.` and `..` |
+| `\|` | Pass the listing to `wc` |
+| `wc -l` | Count newline characters |
+
+#### Step 1 — Generate the listing
+
+```bash
+ls -1A
+```
+
+**Example Output**
+
+```text
+.bashrc
+.config
+Documents
+Downloads
+notes.txt
+```
+
+#### Step 2 — Count the lines
+
+```bash
+ls -1A | wc -l
+```
+
+**Example Output**
+
+```text
+5
+```
+
+**Output Breakdown**
+
+| Entry category | Count |
+|---|---:|
+| Hidden entries | 2 |
+| Visible entries | 3 |
+| Total entries | 5 |
+
+The result is `5` because the example listing contains five newline-terminated lines.
 
 ```mermaid
 flowchart LR
-    A["ls -lhS"] --> B["head -n 10"]
-    B --> C["First 10 output lines"]
+    A["ls -1A"] --> B["One entry per line"]
+    B --> C["wc -l"]
+    C --> D["Result: 5"]
+    classDef command fill:#2563eb,color:#ffffff,stroke:#2563eb
+    classDef result fill:#238636,color:#ffffff,stroke:#238636
+    class A,C command
+    class D result
 ```
 
-- `ls -lhS` generates a size-sorted listing.
-- `|` passes standard output to the next command.
-- `head -n 10` displays the first ten lines.
+> [!WARNING]
+> This is a convenient estimate for ordinary filenames. Filenames containing newline characters can produce incorrect counts. It also counts both files and directories, not just regular files.
+
+---
+
+### Combination 4 — Inspect the largest entries
+
+**Command**
+
+```bash
+ls -lhS | head -n 10
+```
+
+| Component | Purpose |
+|---|---|
+| `-l` | Display detailed metadata |
+| `-h` | Display human-readable sizes |
+| `-S` | Sort by apparent size, largest first |
+| `\|` | Pass the sorted listing to the next command |
+| `head -n 10` | Limit the displayed output to ten lines |
+
+**Example Output (excerpt)**
+
+```text
+total 38M
+-rw-r--r-- 1 user user  25M Dec 22 10:00 archive.tar
+-rw-r--r-- 1 user user  12M Dec 22 09:30 report.pdf
+-rw-r--r-- 1 user user 2.1K Dec 21 08:00 notes.txt
+```
+
+The largest apparent file size appears first, followed by progressively smaller entries.
+
+```mermaid
+flowchart LR
+    A["ls -lhS"] --> B["Sort entries by size"]
+    B --> C["head -n 10"]
+    C --> D["First 10 output lines"]
+    classDef command fill:#2563eb,color:#ffffff,stroke:#2563eb
+    classDef process fill:#8957e5,color:#ffffff,stroke:#8957e5
+    classDef result fill:#238636,color:#ffffff,stroke:#238636
+    class A,C command
+    class B process
+    class D result
+```
+
+> [!TIP]
+> Use [du](du.md) instead when investigating recursive directory disk usage.
+
+---
+
+### Quick comparison
+
+| Combination | Purpose |
+|---|---|
+| `ls -lah \| head -n 10` | Limit a detailed listing |
+| `ls -lt /var/log \| head -n 10` | Inspect recently modified log entries |
+| `ls -1A \| wc -l` | Estimate directory entry count |
+| `ls -lhS \| head -n 10` | Inspect entries sorted by apparent size |
 
 ---
 
